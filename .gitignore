@@ -1,0 +1,10 @@
+.godot/
+.mono/
+*.tmp
+*.translation
+export.cfg
+export_presets.cfg
+
+# OS/editor noise
+.DS_Store
+Thumbs.db
