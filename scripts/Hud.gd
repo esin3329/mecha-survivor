@@ -9,6 +9,7 @@ var hud_panel: Panel
 var stats_label: Label
 var title_label: Label
 var hp_bar: ProgressBar
+var xp_bar: ProgressBar
 var dash_bar: ProgressBar
 var ultimate_bar: ProgressBar
 var hint_label: Label
@@ -29,14 +30,20 @@ func update_display(
 	dash_cooldown: float,
 	dash_cooldown_max: float,
 	target_text: String,
-	threat_count: int
+	threat_count: int,
+	player_level: int,
+	player_xp: int,
+	xp_to_next_level: int
 ) -> void:
-	stats_label.text = "격파 %03d   시간 %02d   코어 %s" % [
+	stats_label.text = "Lv.%02d   격파 %03d   시간 %02d   코어 %s" % [
+		player_level,
 		kills,
 		time_left,
 		"준비" if ultimate_charge >= 100.0 else "충전"
 	]
 	hp_bar.value = clampf(float(player_hp), 0.0, float(hp_max))
+	xp_bar.max_value = maxf(1.0, float(xp_to_next_level))
+	xp_bar.value = clampf(float(player_xp), 0.0, float(xp_to_next_level))
 	dash_bar.value = 100.0 if dash_cooldown <= 0.0 else clampf((dash_cooldown_max - dash_cooldown) / dash_cooldown_max * 100.0, 0.0, 100.0)
 	ultimate_bar.value = ultimate_charge
 	hint_label.text = "장갑 %03d\n부스트 %s\n코어 %03d%%" % [
@@ -60,7 +67,7 @@ func clear_center() -> void:
 
 func show_upgrade(level: int, options: Array[Dictionary]) -> void:
 	upgrade_panel.visible = true
-	center_label.text = "시스템 업그레이드"
+	center_label.text = "동기화 Lv.%02d\n모듈 선택" % level
 	for i in range(upgrade_labels.size()):
 		if i >= options.size():
 			upgrade_labels[i].text = ""
@@ -97,12 +104,13 @@ func _build_hud() -> void:
 	stats_label.add_theme_color_override("font_color", Color(0.87, 0.96, 1.0))
 	add_child(stats_label)
 
-	hp_bar = _make_bar(Vector2(30, 78), Vector2(252, 14), Color(0.25, 0.95, 0.55))
-	dash_bar = _make_bar(Vector2(30, 103), Vector2(182, 12), Color(0.2, 0.65, 1.0))
-	ultimate_bar = _make_bar(Vector2(30, 124), Vector2(252, 12), COL_AMBER)
+	hp_bar = _make_bar(Vector2(30, 78), Vector2(252, 12), Color(0.25, 0.95, 0.55))
+	xp_bar = _make_bar(Vector2(30, 96), Vector2(252, 10), Color(0.5, 0.75, 1.0))
+	dash_bar = _make_bar(Vector2(30, 113), Vector2(182, 10), Color(0.2, 0.65, 1.0))
+	ultimate_bar = _make_bar(Vector2(30, 130), Vector2(252, 10), COL_AMBER)
 
 	hint_label = Label.new()
-	hint_label.position = Vector2(298, 79)
+	hint_label.position = Vector2(298, 78)
 	hint_label.size = Vector2(138, 56)
 	hint_label.text = "스페이스 부스트\n시프트 코어"
 	hint_label.add_theme_font_size_override("font_size", 14)

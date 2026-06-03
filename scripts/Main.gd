@@ -49,9 +49,10 @@ var ultimate_flash := 0.0
 var game_over := false
 var victory := false
 var upgrade_pending := false
-var upgrade_level := 0
-var next_upgrade_kills := 8
 var upgrade_options: Array[Dictionary] = []
+var player_level := 1
+var player_xp := 0
+var xp_to_next_level := 8
 
 var spawn_timer := 0.0
 var target_refresh_timer := 0.0
@@ -370,7 +371,7 @@ func _kill_check(enemy, damage: float) -> void:
 		_add_effect(enemy.global_position + Vector2(randf_range(-12, 12), randf_range(-12, 12)), Color(0.7, 0.9, 1.0), 0.35, 38.0, TEX_SMOKE)
 		enemy.deactivate()
 		kills += 1
-		_check_upgrade_offer()
+		_gain_xp(_xp_for_enemy(enemy))
 		var previous_charge := ultimate_charge
 		ultimate_charge = minf(100.0, ultimate_charge + 9.0)
 		if previous_charge < 100.0 and ultimate_charge >= 100.0 and not core_ready_announced:
@@ -407,17 +408,39 @@ func _update_hud() -> void:
 		dash_cooldown,
 		DASH_COOLDOWN,
 		target_text,
-		_count_active_enemies()
+		_count_active_enemies(),
+		player_level,
+		player_xp,
+		xp_to_next_level
 	)
 
-func _check_upgrade_offer() -> void:
-	if upgrade_pending or kills < next_upgrade_kills:
+func _gain_xp(amount: int) -> void:
+	if upgrade_pending:
+		player_xp += amount
 		return
+	player_xp += amount
+	while player_xp >= xp_to_next_level and not upgrade_pending:
+		player_xp -= xp_to_next_level
+		_level_up()
+
+func _level_up() -> void:
+	player_level += 1
+	xp_to_next_level = _xp_requirement_for_level(player_level)
 	upgrade_pending = true
-	upgrade_level += 1
-	next_upgrade_kills += 8 + upgrade_level * 2
 	upgrade_options = _build_upgrade_options()
-	hud.show_upgrade(upgrade_level, upgrade_options)
+	hud.show_upgrade(player_level, upgrade_options)
+
+func _xp_requirement_for_level(level: int) -> int:
+	return 8 + (level - 1) * 5
+
+func _xp_for_enemy(enemy) -> int:
+	match String(enemy.kind):
+		"scout":
+			return 3
+		"tank":
+			return 10
+		_:
+			return 5
 
 func _build_upgrade_options() -> Array[Dictionary]:
 	var options: Array[Dictionary] = [
@@ -477,6 +500,8 @@ func _apply_upgrade(index: int) -> void:
 	upgrade_pending = false
 	upgrade_options.clear()
 	hud.hide_upgrade()
+	if player_xp >= xp_to_next_level:
+		_level_up()
 	_update_hud()
 
 func _restart() -> void:
@@ -492,8 +517,9 @@ func _restart() -> void:
 	ultimate_charge = 0.0
 	ultimate_flash = 0.0
 	upgrade_pending = false
-	upgrade_level = 0
-	next_upgrade_kills = 8
+	player_level = 1
+	player_xp = 0
+	xp_to_next_level = 8
 	spawn_timer = 0.0
 	target_refresh_timer = 0.0
 	pulse_timer = 0.0

@@ -30,10 +30,10 @@ func _run() -> void:
 	_assert(enemy.kind == "tank", "enemy kind can be configured")
 	_assert(enemy.radius > 16.0, "tank enemy uses larger radius")
 
-	scene.kills = 8
-	scene._check_upgrade_offer()
-	_assert(scene.upgrade_pending == true, "upgrade offer appears")
-	_assert(scene.upgrade_options.size() == 3, "upgrade offer has three choices")
+	scene._gain_xp(scene.xp_to_next_level)
+	_assert(scene.player_level == 2, "xp gain increases level")
+	_assert(scene.upgrade_pending == true, "level-up upgrade offer appears")
+	_assert(scene.upgrade_options.size() == 3, "level-up upgrade offer has three choices")
 	scene.upgrade_options.clear()
 	scene.upgrade_options.append({
 		"id": "gatling_damage",
@@ -44,6 +44,7 @@ func _run() -> void:
 	scene._apply_upgrade(0)
 	_assert(scene.upgrade_pending == false, "upgrade selection closes")
 	_assert(scene.bullet_damage > previous_damage, "upgrade changes weapon data")
+	_assert(scene._xp_for_enemy(enemy) == 10, "enemy kind maps to xp reward")
 
 	scene.ultimate_charge = 100.0
 	scene._fire_ultimate()
@@ -54,6 +55,8 @@ func _run() -> void:
 	scene._restart()
 	_assert(scene.game_over == false, "restart clears game over")
 	_assert(scene.player_hp == scene.HP_MAX, "restart restores HP")
+	_assert(scene.player_level == 1, "restart resets level")
+	_assert(scene.player_xp == 0, "restart resets xp")
 
 	for key in scene.player_frames.keys():
 		scene.player_frames[key].clear()
