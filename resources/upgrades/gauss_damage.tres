@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="UpgradeData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/UpgradeData.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "gatling_damage"
+display_name = "가우스 탄자 강화"
+description = "자동 사격 피해량 +2"
+tags = Array[String](["탄환", "가우스"])
+effect_type = "gatling_damage"
+value = 2.0
+weight = 1.0

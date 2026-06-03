@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="UpgradeData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/UpgradeData.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "fire_rate"
+display_name = "회전식 장전기"
+description = "자동 사격 속도 +15%"
+tags = Array[String](["탄환", "속도"])
+effect_type = "fire_rate"
+value = 0.85
+weight = 1.0

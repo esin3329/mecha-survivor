@@ -33,6 +33,23 @@ const PLAYER_ANIM_FPS := 9.0
 const EnemyScript := preload("res://scripts/Enemy.gd")
 const BulletScript := preload("res://scripts/Bullet.gd")
 const HudScript := preload("res://scripts/Hud.gd")
+const WaveManagerScript := preload("res://scripts/WaveManager.gd")
+
+const UPGRADE_RESOURCES := [
+	preload("res://resources/upgrades/gauss_damage.tres"),
+	preload("res://resources/upgrades/fire_rate.tres"),
+	preload("res://resources/upgrades/pulse_field.tres"),
+	preload("res://resources/upgrades/composite_armor.tres"),
+	preload("res://resources/upgrades/core_overcharge.tres")
+]
+
+const HEAT_MAX := 100.0
+const HEAT_COOL_RATE := 26.0
+const HEAT_FIRE_GAIN := 3.0
+const HEAT_DASH_GAIN := 18.0
+const HEAT_CORE_GAIN := 28.0
+const OVERDRIVE_DURATION := 3.0
+const COOLING_DURATION := 1.4
 
 var player_position := VIEW_SIZE * 0.5
 var player_velocity := Vector2.ZERO
@@ -66,11 +83,15 @@ var gatling_interval := 0.13
 var pulse_damage := 12.0
 var pulse_range := 155.0
 var core_damage := 45.0
+var heat := 0.0
+var overdrive_timer := 0.0
+var cooling_timer := 0.0
 
 var enemies: Array = []
 var bullets: Array = []
 var effects: Array[Dictionary] = []
 var hud
+var wave_manager
 var gatling_audio: AudioStreamPlayer
 var dash_audio: AudioStreamPlayer
 var hit_audio: AudioStreamPlayer
@@ -89,6 +110,7 @@ func _ready() -> void:
 	_ensure_input_map()
 	_build_world()
 	_build_hud()
+	wave_manager = WaveManagerScript.new()
 	_build_audio()
 	_build_pools()
 	set_process(true)
@@ -205,6 +227,7 @@ func _update_timers(delta: float) -> void:
 	invulnerable_timer = maxf(0.0, invulnerable_timer - delta)
 	ultimate_flash = maxf(0.0, ultimate_flash - delta)
 	contact_damage_timer = maxf(0.0, contact_damage_timer - delta)
+	_update_heat(delta)
 
 func _update_player(delta: float) -> void:
 	var input_vector := Input.get_vector("move_left", "move_right", "move_up", "move_down")
@@ -218,6 +241,7 @@ func _update_player(delta: float) -> void:
 		dash_timer = 0.16
 		dash_cooldown = DASH_COOLDOWN
 		invulnerable_timer = 0.28
+		_add_heat(HEAT_DASH_GAIN)
 		_play_sfx(dash_audio, 0.94, 1.02)
 		_add_effect(player_position - player_direction * 24.0, Color(0.2, 0.72, 1.0), 0.25, 46.0, TEX_SMOKE)
 
@@ -235,13 +259,10 @@ func _update_spawning(delta: float) -> void:
 	spawn_timer -= delta
 	if spawn_timer > 0.0:
 		return
-	var wave_strength := 1.0 + elapsed / 25.0
-	spawn_timer = maxf(0.22, 0.78 - elapsed * 0.008)
-	var count := 1
-	if elapsed > 25.0:
-		count = 2
-	if elapsed > 45.0:
-		count = 3
+	var plan: Dictionary = wave_manager.get_spawn_plan(elapsed)
+	var wave_strength: float = plan["strength"]
+	spawn_timer = plan["interval"]
+	var count: int = plan["count"]
 	for i in range(count):
 		_spawn_enemy(wave_strength)
 
@@ -249,7 +270,7 @@ func _spawn_enemy(strength: float) -> void:
 	var enemy = _first_inactive_enemy()
 	if enemy == null:
 		return
-	var enemy_kind := _pick_enemy_kind()
+	var enemy_kind: String = wave_manager.pick_enemy_kind(elapsed)
 	var side := randi_range(0, 3)
 	var pos := Vector2.ZERO
 	match side:
@@ -262,14 +283,6 @@ func _spawn_enemy(strength: float) -> void:
 		_:
 			pos = Vector2(-36.0, randf_range(0.0, VIEW_SIZE.y))
 	enemy.spawn_at(pos, strength, enemy_kind)
-
-func _pick_enemy_kind() -> String:
-	var roll := randf()
-	if elapsed > 36.0 and roll < 0.18:
-		return "tank"
-	if elapsed > 12.0 and roll < 0.42:
-		return "scout"
-	return "assault"
 
 func _update_enemies(delta: float) -> void:
 	for enemy in enemies:
@@ -309,18 +322,30 @@ func _fire_defense_pulse() -> void:
 		return
 	_play_sfx(hit_audio, 1.1, 1.24)
 	_add_effect(nearest_enemy.global_position, Color(0.35, 0.95, 1.0), 0.16, 28.0, TEX_SPARK)
-	_kill_check(nearest_enemy, pulse_damage)
+	_kill_check(nearest_enemy, _scaled_damage(pulse_damage))
 
 func _fire_gatling() -> void:
+	if cooling_timer > 0.0:
+		return
 	var bullet = _first_inactive_bullet()
 	if bullet == null:
 		return
-	bullet.fire(player_position + player_direction * 30.0, player_direction, bullet_damage)
+	var fire_direction := _get_auto_fire_direction()
+	_add_heat(HEAT_FIRE_GAIN)
+	bullet.fire(player_position + fire_direction * 30.0, fire_direction, _scaled_damage(bullet_damage))
 	_play_sfx(gatling_audio, 1.25, 1.55)
-	_add_effect(player_position + player_direction * 48.0, COL_AMBER, 0.08, 22.0, TEX_MUZZLE)
+	_add_effect(player_position + fire_direction * 48.0, COL_AMBER, 0.08, 22.0, TEX_MUZZLE)
+
+func _get_auto_fire_direction() -> Vector2:
+	if nearest_enemy != null and nearest_enemy.active:
+		var to_enemy: Vector2 = nearest_enemy.global_position - player_position
+		if to_enemy.length_squared() > 1.0:
+			return to_enemy.normalized()
+	return player_direction
 
 func _fire_ultimate() -> void:
 	ultimate_charge = 0.0
+	_add_heat(HEAT_CORE_GAIN)
 	core_ready_announced = false
 	ultimate_flash = 0.45
 	_play_sfx(core_audio, 0.74, 0.82)
@@ -331,7 +356,7 @@ func _fire_ultimate() -> void:
 		var distance := player_position.distance_to(enemy.global_position)
 		if distance <= 360.0:
 			enemy.apply_pull(player_position, 1250.0)
-			_kill_check(enemy, core_damage)
+			_kill_check(enemy, _scaled_damage(core_damage))
 
 func _update_bullets(delta: float) -> void:
 	for bullet in bullets:
@@ -411,8 +436,38 @@ func _update_hud() -> void:
 		_count_active_enemies(),
 		player_level,
 		player_xp,
-		xp_to_next_level
+		xp_to_next_level,
+		heat,
+		overdrive_timer,
+		cooling_timer
 	)
+
+func _update_heat(delta: float) -> void:
+	if overdrive_timer > 0.0:
+		overdrive_timer = maxf(0.0, overdrive_timer - delta)
+		if overdrive_timer <= 0.0:
+			cooling_timer = COOLING_DURATION
+		return
+	if cooling_timer > 0.0:
+		cooling_timer = maxf(0.0, cooling_timer - delta)
+		heat = move_toward(heat, 0.0, HEAT_COOL_RATE * 1.8 * delta)
+		return
+	heat = move_toward(heat, 0.0, HEAT_COOL_RATE * delta)
+
+func _add_heat(amount: float) -> void:
+	if cooling_timer > 0.0 or overdrive_timer > 0.0:
+		return
+	heat = minf(HEAT_MAX, heat + amount)
+	if heat >= HEAT_MAX:
+		heat = HEAT_MAX
+		overdrive_timer = OVERDRIVE_DURATION
+
+func _scaled_damage(base_damage: float) -> float:
+	if overdrive_timer > 0.0:
+		return base_damage * 1.65
+	if heat >= 70.0:
+		return base_damage * 1.15
+	return base_damage
 
 func _gain_xp(amount: int) -> void:
 	if upgrade_pending:
@@ -443,33 +498,14 @@ func _xp_for_enemy(enemy) -> int:
 			return 5
 
 func _build_upgrade_options() -> Array[Dictionary]:
-	var options: Array[Dictionary] = [
-		{
-			"id": "gatling_damage",
-			"name": "가우스 탄자 강화",
-			"description": "자동 사격 피해량 +2"
-		},
-		{
-			"id": "fire_rate",
-			"name": "회전식 장전기",
-			"description": "자동 사격 속도 +15%"
-		},
-		{
-			"id": "pulse",
-			"name": "근접 방어장",
-			"description": "방어 펄스 피해량과 범위 증가"
-		},
-		{
-			"id": "armor",
-			"name": "복합 장갑",
-			"description": "장갑 18 회복"
-		},
-		{
-			"id": "core",
-			"name": "코어 과충전",
-			"description": "궁극기 피해량 +12"
-		}
-	]
+	var options: Array[Dictionary] = []
+	for upgrade in UPGRADE_RESOURCES:
+		options.append({
+			"resource": upgrade,
+			"id": upgrade.id,
+			"name": upgrade.display_name,
+			"description": upgrade.description
+		})
 	options.shuffle()
 	return options.slice(0, 3)
 
@@ -485,7 +521,33 @@ func _apply_upgrade(index: int) -> void:
 	if index < 0 or index >= upgrade_options.size():
 		return
 	var option := upgrade_options[index]
-	match String(option["id"]):
+	if option.has("resource"):
+		_apply_upgrade_resource(option["resource"])
+	else:
+		_apply_legacy_upgrade(String(option["id"]))
+	upgrade_pending = false
+	upgrade_options.clear()
+	hud.hide_upgrade()
+	if player_xp >= xp_to_next_level:
+		_level_up()
+	_update_hud()
+
+func _apply_upgrade_resource(upgrade) -> void:
+	match upgrade.effect_type:
+		"gatling_damage":
+			bullet_damage += upgrade.value
+		"fire_rate":
+			gatling_interval = maxf(0.065, gatling_interval * upgrade.value)
+		"pulse":
+			pulse_damage += upgrade.value
+			pulse_range += upgrade.secondary_value
+		"armor":
+			player_hp = mini(HP_MAX, player_hp + int(upgrade.value))
+		"core":
+			core_damage += upgrade.value
+
+func _apply_legacy_upgrade(upgrade_id: String) -> void:
+	match upgrade_id:
 		"gatling_damage":
 			bullet_damage += 2.0
 		"fire_rate":
@@ -497,12 +559,6 @@ func _apply_upgrade(index: int) -> void:
 			player_hp = mini(HP_MAX, player_hp + 18)
 		"core":
 			core_damage += 12.0
-	upgrade_pending = false
-	upgrade_options.clear()
-	hud.hide_upgrade()
-	if player_xp >= xp_to_next_level:
-		_level_up()
-	_update_hud()
 
 func _restart() -> void:
 	player_position = VIEW_SIZE * 0.5
@@ -537,6 +593,9 @@ func _restart() -> void:
 	pulse_damage = 12.0
 	pulse_range = 155.0
 	core_damage = 45.0
+	heat = 0.0
+	overdrive_timer = 0.0
+	cooling_timer = 0.0
 	hud.hide_upgrade()
 	hud.clear_center()
 	for enemy in enemies:

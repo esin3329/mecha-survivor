@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="UpgradeData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/UpgradeData.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "pulse"
+display_name = "근접 방어장"
+description = "방어 펄스 피해량과 범위 증가"
+tags = Array[String](["펄스", "방어"])
+effect_type = "pulse"
+value = 5.0
+secondary_value = 18.0
+weight = 1.0

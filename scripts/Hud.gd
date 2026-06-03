@@ -10,6 +10,7 @@ var stats_label: Label
 var title_label: Label
 var hp_bar: ProgressBar
 var xp_bar: ProgressBar
+var heat_bar: ProgressBar
 var dash_bar: ProgressBar
 var ultimate_bar: ProgressBar
 var hint_label: Label
@@ -33,22 +34,33 @@ func update_display(
 	threat_count: int,
 	player_level: int,
 	player_xp: int,
-	xp_to_next_level: int
+	xp_to_next_level: int,
+	heat: float,
+	overdrive_timer: float,
+	cooling_timer: float
 ) -> void:
-	stats_label.text = "Lv.%02d   격파 %03d   시간 %02d   코어 %s" % [
+	var heat_state := "안정"
+	if cooling_timer > 0.0:
+		heat_state = "냉각"
+	elif overdrive_timer > 0.0:
+		heat_state = "오버드라이브"
+	elif heat >= 70.0:
+		heat_state = "고열"
+	stats_label.text = "Lv.%02d   격파 %03d   시간 %02d   %s" % [
 		player_level,
 		kills,
 		time_left,
-		"준비" if ultimate_charge >= 100.0 else "충전"
+		heat_state
 	]
 	hp_bar.value = clampf(float(player_hp), 0.0, float(hp_max))
 	xp_bar.max_value = maxf(1.0, float(xp_to_next_level))
 	xp_bar.value = clampf(float(player_xp), 0.0, float(xp_to_next_level))
+	heat_bar.value = clampf(heat, 0.0, 100.0)
 	dash_bar.value = 100.0 if dash_cooldown <= 0.0 else clampf((dash_cooldown_max - dash_cooldown) / dash_cooldown_max * 100.0, 0.0, 100.0)
 	ultimate_bar.value = ultimate_charge
-	hint_label.text = "장갑 %03d\n부스트 %s\n코어 %03d%%" % [
+	hint_label.text = "장갑 %03d\n열 %03d%%\n코어 %03d%%" % [
 		maxi(player_hp, 0),
-		"준비" if dash_cooldown <= 0.0 else "%.1f초" % dash_cooldown,
+		int(heat),
 		int(ultimate_charge)
 	]
 	readout_label.text = "무장 코어: 자동\n목표: %s\n위협 수: %02d" % [
@@ -104,13 +116,14 @@ func _build_hud() -> void:
 	stats_label.add_theme_color_override("font_color", Color(0.87, 0.96, 1.0))
 	add_child(stats_label)
 
-	hp_bar = _make_bar(Vector2(30, 78), Vector2(252, 12), Color(0.25, 0.95, 0.55))
-	xp_bar = _make_bar(Vector2(30, 96), Vector2(252, 10), Color(0.5, 0.75, 1.0))
-	dash_bar = _make_bar(Vector2(30, 113), Vector2(182, 10), Color(0.2, 0.65, 1.0))
-	ultimate_bar = _make_bar(Vector2(30, 130), Vector2(252, 10), COL_AMBER)
+	hp_bar = _make_bar(Vector2(30, 76), Vector2(252, 10), Color(0.25, 0.95, 0.55))
+	xp_bar = _make_bar(Vector2(30, 91), Vector2(252, 9), Color(0.5, 0.75, 1.0))
+	heat_bar = _make_bar(Vector2(30, 105), Vector2(252, 9), Color(1.0, 0.36, 0.14))
+	dash_bar = _make_bar(Vector2(30, 119), Vector2(182, 9), Color(0.2, 0.65, 1.0))
+	ultimate_bar = _make_bar(Vector2(30, 133), Vector2(252, 9), COL_AMBER)
 
 	hint_label = Label.new()
-	hint_label.position = Vector2(298, 78)
+	hint_label.position = Vector2(298, 76)
 	hint_label.size = Vector2(138, 56)
 	hint_label.text = "스페이스 부스트\n시프트 코어"
 	hint_label.add_theme_font_size_override("font_size", 14)
